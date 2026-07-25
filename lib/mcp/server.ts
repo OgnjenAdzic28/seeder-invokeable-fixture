@@ -517,7 +517,7 @@ function registerWriteTools(server: McpServer, viewer: Viewer) {
     {
       title: "Create task",
       description:
-        "Create a task in a project. CONFIRM the project, title, and details with the user before calling — this writes to their workspace. Returns the new taskId.",
+        "Create a task in a project. CONFIRM the project, title, and details with the user before calling — this writes to their workspace. If the result is uncertain, use list-tasks scoped to the project to verify whether the task was created before retrying; never retry create-task blindly. Returns the new taskId.",
       inputSchema: createTaskInputSchema.shape,
       annotations: {
         readOnlyHint: false,
