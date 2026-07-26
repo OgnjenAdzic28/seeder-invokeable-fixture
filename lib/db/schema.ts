@@ -561,6 +561,11 @@ export const tasks = sqliteTable(
     uniqueIndex("tasks_project_code_idx")
       .on(table.projectId, table.codeNumber)
       .where(sql`${table.codeNumber} is not null`),
+    // A client request can be converted into at most one task. This is also
+    // the durable idempotency boundary for retried request-linked creates.
+    uniqueIndex("tasks_project_request_idx")
+      .on(table.projectId, table.requestId)
+      .where(sql`${table.requestId} is not null`),
   ],
 );
 

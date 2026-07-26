@@ -110,6 +110,22 @@ export async function createTask(
   const now = new Date();
   await assertProjectCapability(viewer, input.projectId, "task.write");
 
+  // requestId is the stable identity when a request is converted to a task.
+  // Return the committed task before doing any new work after a lost response.
+  if (input.requestId) {
+    const [existingTask] = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.projectId, input.projectId),
+          eq(tasks.requestId, input.requestId),
+        ),
+      )
+      .limit(1);
+    if (existingTask) return { taskId: existingTask.id };
+  }
+
   const taskId = crypto.randomUUID();
   const description = normalizeRichTextInput(input.description);
   const assigneeId = await resolveAssignee(input.assigneeId, input.projectId);
@@ -192,6 +208,22 @@ export async function createTask(
       ]);
       break;
     } catch (error) {
+      // A concurrent first attempt may commit between the lookup and insert.
+      // The unique index makes that race safe; return its id instead of
+      // creating or surfacing a duplicate.
+      if (requestId && isUniqueConstraintError(error)) {
+        const [existingTask] = await db
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.projectId, input.projectId),
+              eq(tasks.requestId, requestId),
+            ),
+          )
+          .limit(1);
+        if (existingTask) return { taskId: existingTask.id };
+      }
       if (isUniqueConstraintError(error) && attempt < 4) continue;
       throw error;
     }
