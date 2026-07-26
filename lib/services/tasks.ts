@@ -65,6 +65,9 @@ export const createTaskInputSchema = z.object({
   requestId: optionalText.describe(
     "Client-request id to link this task to (must be in the same project).",
   ),
+  idempotencyKey: optionalText.describe(
+    "Stable key for safely retrying this create after an uncertain response. Reusing it returns the original task.",
+  ),
   assigneeId: optionalText.describe(
     "User id of a project member to assign (an id, not a name).",
   ),
@@ -109,6 +112,23 @@ export async function createTask(
   const db = getDb();
   const now = new Date();
   await assertProjectCapability(viewer, input.projectId, "task.write");
+
+  // Return a committed create before doing any work. The unique index below
+  // is the concurrency backstop when two retries race.
+  if (input.idempotencyKey) {
+    const [existing] = await db
+      .select({ taskId: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.ownerId, viewer.id),
+          eq(tasks.projectId, input.projectId),
+          eq(tasks.idempotencyKey, input.idempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (existing) return { taskId: existing.taskId };
+  }
 
   const taskId = crypto.randomUUID();
   const description = normalizeRichTextInput(input.description);
@@ -157,6 +177,7 @@ export async function createTask(
           projectId: input.projectId,
           branchId,
           requestId,
+          idempotencyKey: input.idempotencyKey ?? null,
           assigneeId,
           title: input.title,
           description: description ?? null,
@@ -192,6 +213,20 @@ export async function createTask(
       ]);
       break;
     } catch (error) {
+      if (input.idempotencyKey && isUniqueConstraintError(error)) {
+        const [existing] = await db
+          .select({ taskId: tasks.id })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.ownerId, viewer.id),
+              eq(tasks.projectId, input.projectId),
+              eq(tasks.idempotencyKey, input.idempotencyKey),
+            ),
+          )
+          .limit(1);
+        if (existing) return { taskId: existing.taskId };
+      }
       if (isUniqueConstraintError(error) && attempt < 4) continue;
       throw error;
     }
