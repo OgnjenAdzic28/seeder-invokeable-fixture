@@ -498,6 +498,9 @@ export const tasks = sqliteTable(
     requestId: text("request_id").references(() => clientRequests.id, {
       onDelete: "set null",
     }),
+    // Stable caller-supplied key used to safely replay an uncertain create.
+    // Scoped to the project so unrelated projects may reuse a key.
+    idempotencyKey: text("idempotency_key"),
     assigneeId: text("assignee_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -561,6 +564,9 @@ export const tasks = sqliteTable(
     uniqueIndex("tasks_project_code_idx")
       .on(table.projectId, table.codeNumber)
       .where(sql`${table.codeNumber} is not null`),
+    uniqueIndex("tasks_project_idempotency_key_idx")
+      .on(table.projectId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
   ],
 );
 

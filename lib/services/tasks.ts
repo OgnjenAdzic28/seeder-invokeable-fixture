@@ -49,6 +49,9 @@ const descriptionField = optionalText.describe(
 
 export const createTaskInputSchema = z.object({
   projectId: z.string().min(1),
+  idempotencyKey: optionalText.describe(
+    "Stable key for safely retrying this create. Reusing it returns the original task instead of creating a duplicate.",
+  ),
   branchId: optionalText.describe(
     "Branch id to create the task on (an id, not a name; get it from list-branches). Defaults to the project's Main branch.",
   ),
@@ -110,6 +113,20 @@ export async function createTask(
   const now = new Date();
   await assertProjectCapability(viewer, input.projectId, "task.write");
 
+  if (input.idempotencyKey) {
+    const [existingTask] = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.projectId, input.projectId),
+          eq(tasks.idempotencyKey, input.idempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (existingTask) return { taskId: existingTask.id };
+  }
+
   const taskId = crypto.randomUUID();
   const description = normalizeRichTextInput(input.description);
   const assigneeId = await resolveAssignee(input.assigneeId, input.projectId);
@@ -157,6 +174,7 @@ export async function createTask(
           projectId: input.projectId,
           branchId,
           requestId,
+          idempotencyKey: input.idempotencyKey ?? null,
           assigneeId,
           title: input.title,
           description: description ?? null,
