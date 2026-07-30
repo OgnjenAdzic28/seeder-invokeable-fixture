@@ -517,12 +517,12 @@ function registerWriteTools(server: McpServer, viewer: Viewer) {
     {
       title: "Create task",
       description:
-        "Create a task in a project. CONFIRM the project, title, and details with the user before calling — this writes to their workspace. Returns the new taskId.",
+        "Create a task in a project. CONFIRM the project, title, and details with the user before calling — this writes to their workspace. Returns the new taskId. Supply the same idempotencyKey when retrying an uncertain response.",
       inputSchema: createTaskInputSchema.shape,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
-        idempotentHint: false,
+        idempotentHint: true,
       },
     },
     async (args) => runWrite(() => createTask(viewer, args)),
