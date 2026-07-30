@@ -561,9 +561,6 @@ export const tasks = sqliteTable(
     uniqueIndex("tasks_project_code_idx")
       .on(table.projectId, table.codeNumber)
       .where(sql`${table.codeNumber} is not null`),
-    uniqueIndex("tasks_request_idx_unique")
-      .on(table.requestId)
-      .where(sql`${table.requestId} is not null`),
   ],
 );
 
