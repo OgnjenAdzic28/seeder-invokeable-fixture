@@ -141,6 +141,17 @@ export async function createTask(
     if (!linkedRequest) requestId = null;
   }
 
+  // requestId is the durable client-request identity. Return the committed
+  // task on a retry instead of creating a second task after a lost response.
+  if (requestId) {
+    const [existingTask] = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, input.projectId), eq(tasks.requestId, requestId)))
+      .limit(1);
+    if (existingTask) return { taskId: existingTask.id };
+  }
+
   // Allocate the code number and insert in a retry loop: a concurrent create
   // (web + MCP) can grab the same MAX+1 number and collide on the UNIQUE
   // (project_id, code_number) index. Recompute and retry instead of failing.
@@ -192,7 +203,17 @@ export async function createTask(
       ]);
       break;
     } catch (error) {
-      if (isUniqueConstraintError(error) && attempt < 4) continue;
+      if (isUniqueConstraintError(error)) {
+        if (requestId) {
+          const [existingTask] = await db
+            .select({ id: tasks.id })
+            .from(tasks)
+            .where(and(eq(tasks.projectId, input.projectId), eq(tasks.requestId, requestId)))
+            .limit(1);
+          if (existingTask) return { taskId: existingTask.id };
+        }
+        if (attempt < 4) continue;
+      }
       throw error;
     }
   }
